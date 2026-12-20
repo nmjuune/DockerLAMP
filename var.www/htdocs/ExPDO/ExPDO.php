@@ -1097,7 +1097,7 @@ class ExPDO extends \PDO {
 		return $this->engine()['factory'];
 	}
 
-	/** 接続中のPDOドライバ名を返す */
+	/** 接続中の\PDOドライバ名を返す */
 	private function getDriver(): string {
 		return $this->engine()['dialect']['driver'];
 	}
