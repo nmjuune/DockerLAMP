@@ -1,7 +1,0 @@
-{
-    "name": "docker/lamp",
-    "minimum-stability": "stable",
-    "require": {
-        "aura/sqlquery": "^7.0"
-    }
-}
