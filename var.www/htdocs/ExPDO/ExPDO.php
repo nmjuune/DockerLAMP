@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+namespace ExPDO;
+
 use Aura\Sql\DecoratedPdo;
 use Aura\SqlQuery\QueryFactory;
 use Aura\SqlQuery\Common\SelectInterface;
@@ -108,22 +110,22 @@ class ExPDO extends \PDO {
 		);
 	}
 
-	/**
-	 * 設定配列から各DBプロトコル（DSN）を組み立てて ExPDO インスタンスを生成するファクトリメソッド。
-	 * 従来の new ExPDO($dsn, $user, $pass, $options) と併用可能。
-	 *
-	 * @param array<string, mixed> $config [driver, host, port, dbname, path, username, password, charset, schema, sslmode, foreign_keys, options]
-	 */
-	public static function connect(array $config): self {
-		$driver = strtolower((string)($config['driver'] ?? 'mysql'));
-		$username = isset($config['username']) ? (string)$config['username'] : null;
-		$password = isset($config['password']) ? (string)$config['password'] : null;
-		$options = isset($config['options']) && is_array($config['options']) ? $config['options'] : null;
+    /**
+     * 設定配列から各DBプロトコル（DSN）を組み立てて ExPDO インスタンスを生成するファクトリメソッド。
+     * PHP 8.4以降の標準 PDO::connect() との名前衝突を避けるため fromConfig() を採用。
+     *
+     * @param array<string, mixed> $config [driver, host, port, dbname, path, username, password, charset, schema, sslmode, foreign_keys, options]
+     */
+    public static function fromConfig(array $config): self {
+        $driver = strtolower((string)($config['driver'] ?? 'mysql'));
+        $username = isset($config['username']) ? (string)$config['username'] : null;
+        $password = isset($config['password']) ? (string)$config['password'] : null;
+        $options = isset($config['options']) && is_array($config['options']) ? $config['options'] : null;
 
-		$instance = new self(self::buildDsn($driver, $config), $username, $password, $options);
-		$instance->applyInitialSessionSettings($driver, $config);
-		return $instance;
-	}
+        $instance = new self(self::buildDsn($driver, $config), $username, $password, $options);
+        $instance->applyInitialSessionSettings($driver, $config);
+        return $instance;
+    }
 
 	/**
 	 * ドライバ種別に応じた接続プロトコル文字列（DSN）を構築する。
@@ -234,9 +236,9 @@ class ExPDO extends \PDO {
 	private function addUnion(bool $all, callable $callback): self {
 		$mainSelect = $this->ensureSelectQuery();
 
-		// 現在のクエリとグループコンテキストを退避し、コールバック内で独立したSELECTを構築させる
 		$savedQuery = $this->currentQuery;
 		$savedGroupContext = $this->saveWhereGroupContext();
+		$savedParamCount = $this->state['paramCount'];
 
 		$this->currentQuery = null;
 		$this->clearWhereGroupContext();
@@ -244,11 +246,22 @@ class ExPDO extends \PDO {
 		try {
 			$callback($this);
 			$subSelect = $this->ensureSelectQuery();
+			$subSql = $subSelect->getStatement();
 			$subBinds = $subSelect->getBindValues();
 		} finally {
-			// 例外発生時でもメインクエリの状態を確実に復元
 			$this->currentQuery = $savedQuery;
 			$this->restoreWhereGroupContext($savedGroupContext);
+			$this->state['paramCount'] = $savedParamCount;
+		}
+
+		// サブクエリ側のプレースホルダ名が一意になるよう、プレフィックスを付けてリネーム（:p_1 → :u1_p_1）
+		$unionPrefix = $this->nextParam('u') . '_';
+		$renamedBinds = [];
+		foreach ($subBinds as $key => $val) {
+			$oldKey = (string)$key;
+			$newKey = $unionPrefix . $oldKey;
+			$subSql = preg_replace('/:' . preg_quote($oldKey, '/') . '\b/', ':' . $newKey, $subSql) ?? $subSql;
+			$renamedBinds[$newKey] = $val;
 		}
 
 		if ($all) {
@@ -257,10 +270,12 @@ class ExPDO extends \PDO {
 			$mainSelect->union();
 		}
 
-		// paramCount は継続しているため、サブクエリ側のプレースホルダ名とメイン側のプレースホルダ名は衝突しない
-		$mainSelect->fromRaw('(' . $subSelect->getStatement() . ')');
-		foreach ($subBinds as $k => $v) {
-			$mainSelect->bindValue((string)$k, $v);
+		$subAlias = $this->quoteIdentifier('expdo_union_' . rtrim($unionPrefix, '_'));
+		$mainSelect->cols(['*'])
+				->fromRaw("({$subSql}) AS {$subAlias}");
+
+		foreach ($renamedBinds as $k => $v) {
+			$mainSelect->bindValue($k, $v);
 		}
 
 		return $this;

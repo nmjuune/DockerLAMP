@@ -22,8 +22,8 @@
 
 - **PHP**: `7.1` 〜 `8.x`（全バージョン互換）
 - **依存ライブラリ**:
-  - `aura/sql`（`2.x` / `3.x` / `5.x` 等）
-  - `aura/sqlquery`（`2.x` / `3.x`）
+  - `aura/sql`（`3.x` / `5.x` 等）
+  - `aura/sqlquery`（`2.7+` / `3.x`）
 
 ```bash
 composer require aura/sql aura/sqlquery
@@ -49,16 +49,18 @@ ExPDO は、**「DBハンドラーが負うべき責任」**と**「呼び出し
 
 ## 接続方法
 
-### 1. 設定配列から接続する（推奨：`ExPDO::connect()`）
-DBドライバごとのDSN書式を覚える必要はありません。
+### 1. 設定配列から接続する（推奨：`ExPDO::fromConfig()`）
+
+DBドライバごとのDSN書式を覚える必要はありません。（※PHP 8.4以降で標準追加された `PDO::connect()` との衝突を避けるため `fromConfig()` を採用しています。）
 
 ```php
 <?php
 require_once 'vendor/autoload.php';
-require_once 'ExPDO.php';
+
+use ExPDO\ExPDO;
 
 // MySQL
-\$db = ExPDO::connect([
+\$db = ExPDO::fromConfig([
     'driver'   => 'mysql',
     'host'     => '127.0.0.1',
     'port'     => 3306,
@@ -73,7 +75,7 @@ require_once 'ExPDO.php';
 ]);
 
 // PostgreSQL（スキーマ指定・SSLモード対応）
-\$pg = ExPDO::connect([
+\$pg = ExPDO::fromConfig([
     'driver'   => 'pgsql',
     'host'     => '127.0.0.1',
     'dbname'   => 'app_db',
@@ -84,7 +86,7 @@ require_once 'ExPDO.php';
 ]);
 
 // SQLite（インメモリ または ファイルパス）
-\$sqlite = ExPDO::connect([
+\$sqlite = ExPDO::fromConfig([
     'driver'       => 'sqlite',
     'path'         => ':memory:', // または '/path/to/database.sqlite'
     'foreign_keys' => true,
@@ -92,7 +94,11 @@ require_once 'ExPDO.php';
 ```
 
 ### 2. 標準の `PDO` と同じ引数で接続する
+
 ```php
+<?php
+use ExPDO\ExPDO;
+
 \$db = new ExPDO('mysql:host=127.0.0.1;dbname=app_db;charset=utf8mb4', 'root', 'secret', [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
 ]);
@@ -103,9 +109,10 @@ require_once 'ExPDO.php';
 ## クイックリファレンス（チートシート）
 
 ### SELECT（取得系）
+
 ```php
 // 全件取得（配列のリスト）
-\(users =\)db->select('users', ['id', 'name', 'email'])
+users = db->select('users', ['id', 'name', 'email'])
     ->where('status', '=', 'active')
     ->orderBy('created_at', 'DESC')
     ->limit(20)
@@ -113,28 +120,29 @@ require_once 'ExPDO.php';
     ->get();
 
 // 先頭1件のみ取得（該当なしは null）
-\(user =\)db->select('users')
+user = db->select('users')
     ->where('id', '=', 10)
     ->first();
 
 // 1カラムのスカラー値のみ取得（テーブル修飾付きキーにも対応）
-\(name =\)db->select('users', ['users.name'])
+name = db->select('users', ['users.name'])
     ->where('id', '=', 10)
     ->value('users.name');
 
 // 1カラム分の縦配列（1次元配列）を取得: [1, 2, 3, ...]
-\(ids =\)db->select('users')
+ids = db->select('users')
     ->where('status', '=', 'active')
     ->pluck('id');
 
 // 存在チェック（bool）
-\(exists =\)db->select('users')->where('email', '=', 'test@example.com')->exists();
+exists = db->select('users')->where('email', '=', 'test@example.com')->exists();
 
 // 重複除外（DISTINCT）
-\(roles =\)db->select('users', ['role'])->distinct()->get();
+roles = db->select('users', ['role'])->distinct()->get();
 ```
 
 ### WHERE条件（検索・絞り込み）
+
 ```php
 // 基本比較（許可演算子: =, !=, <>, <, >, <=, >=, LIKE, NOT LIKE）
 \$db->select('items')
@@ -164,22 +172,23 @@ require_once 'ExPDO.php';
 // SQL: WHERE `status` = :p_1 AND (`name` LIKE :like_2 OR `email` LIKE :like_3)
 \$db->select('users')
     ->where('status', '=', 'active')
-    ->whereGroup(function (ExPDO \(q) {\)q->whereLike('name', '%suzuki%')
+    ->whereGroup(function (ExPDO \(q): void {\)q->whereLike('name', '%suzuki%')
           ->orWhereLike('email', '%suzuki%');
     })
     ->get();
 ```
 
 ### JOIN・集計・ソート・ページネーション
+
 ```php
 // テーブル結合（innerJoin / leftJoin / rightJoin）とエイリアス
-\(rows =\)db->select('orders AS o', ['o.id', 'u.name AS user_name', 'o.total'])
+rows = db->select('orders AS o', ['o.id', 'u.name AS user_name', 'o.total'])
     ->innerJoin('users AS u', 'o.user_id', '=', 'u.id')
     ->leftJoin('coupons AS c', 'o.coupon_id', '=', 'c.id')
     ->get();
 
 // GROUP BY + 集計式（selectRaw）+ HAVING
-\(stats =\)db->select('orders', ['user_id'])
+stats = db->select('orders', ['user_id'])
     ->selectRaw('COUNT(*) AS order_count')
     ->selectRaw('SUM(total) AS total_amount')
     ->groupBy(['user_id'])
@@ -188,11 +197,11 @@ require_once 'ExPDO.php';
     ->get();
 
 // 集計ショートカット（count / sum / avg / max / min）
-\(count =\)db->select('users')->where('status', '=', 'active')->count();
-\(total =\)db->select('orders')->sum('total');
+count = db->select('users')->where('status', '=', 'active')->count();
+total = db->select('orders')->sum('total');
 
 // ページネーション（GROUP BY を含むクエリでも正確に総件数を算出）
-\(result =\)db->select('users')
+result = db->select('users')
     ->where('status', '=', 'active')
     ->orderBy('id', 'DESC')
     ->paginate(1, 20);
@@ -201,9 +210,10 @@ require_once 'ExPDO.php';
 ```
 
 ### INSERT / BULK INSERT / UPDATE / DELETE / UPSERT
+
 ```php
 // 1件挿入（戻り値は影響行数）
-\(affected =\)db->insert('users', [
+affected = db->insert('users', [
     'name'  => 'Tanaka',
     'email' => 'tanaka@example.com',
 ])->execute();
@@ -234,11 +244,12 @@ require_once 'ExPDO.php';
 ```
 
 ### トランザクション・排他ロック・バッチ処理・デバッグ
+
 ```php
 // トランザクション（例外発生時は自動ロールバック）
-\(db->transaction(function (ExPDO\)tx) {
+db->transaction(function (ExPDO tx): void {
     // 排他ロック（SELECT ... FOR UPDATE）
-    \(account =\)tx->select('accounts')
+    account = tx->select('accounts')
         ->where('id', '=', 1)
         ->forUpdate()
         ->first();
@@ -249,74 +260,67 @@ require_once 'ExPDO.php';
 });
 
 // 大量データの分割バッチ処理（コールバックが false を返すと中断）
-\$db->select('logs')->orderBy('id', 'ASC')->chunk(1000, function (array \(rows, int\)page) {
-    foreach (\(rows as\)row) {
+\$db->select('logs')->orderBy('id', 'ASC')->chunk(1000, function (array rows, int page) {
+    foreach (rows as row) {
         // 処理...
     }
     // return false; // 途中中断したい場合
 });
 
-// UNION / UNION ALL
-\(allUsers =\)db->select('active_users', ['id', 'name'])
-    ->unionAll(function (ExPDO \(q) {\)q->select('archived_users', ['id', 'name']);
+// UNION / UNION ALL（サブクエリ側のプレースホルダ名も自動で一意リネーム）
+allUsers = db->select('active_users', ['id', 'name'])
+    ->where('role', '=', 'admin')
+    ->unionAll(function (ExPDO \(q): void {\)q->select('archived_users', ['id', 'name'])
+          ->where('role', '=', 'guest');
     })
     ->get();
 
 // デバッグ用：実行せずに生成されたSQLとバインド値を確認
-\(debug =\)db->select('users')->where('id', '=', 1)->toSql();
+debug = db->select('users')->where('id', '=', 1)->toSql();
 // ['sql' => 'SELECT * FROM `users` WHERE `id` = :p_1', 'binds' => ['p_1' => 1]]
 
 // 複雑な生SQLの安全実行（プレースホルダ必須）
-\(rows =\)db->rawFetchAll('SELECT * FROM users WHERE created_at > :date', ['date' => '2026-01-01']);
-\(one  =\)db->rawFetchOne('SELECT * FROM users WHERE id = :id', ['id' => 1]);
-\(cnt  =\)db->rawExecute('DELETE FROM logs WHERE created_at < :date', ['date' => '2025-01-01']);
+$rows = $db->rawFetchAll('SELECT * FROM users WHERE created_at > :date', ['date' => '2026-01-01']);
+$one  = $db->rawFetchOne('SELECT * FROM users WHERE id = :id', ['id' => 1]);
+$cnt  = $db->rawExecute('DELETE FROM logs WHERE created_at < :date', ['date' => '2025-01-01']);
 ```
 
 ---
 
-## 注意事項 ＆ 技術ノート
+## パフォーマンス検証実績（ベンチマーク）
+
+付属のテストスイート（`examples/index.php`）を用いて、Docker 環境上の MySQL（`EmulatePrepares: OFF` / 静的プレースホルダ有効）に対して実測したパフォーマンス結果です。
+
+### 計測環境
+
+- **マシン**: MacBook Air M1 (2020) / メモリ 16GB
+- **OS**: macOS 26.5.2 (25F84)
+- **DB**: MySQL on Docker（`utf8mb4` / InnoDB）
+
+### 実測結果（3回連続計測の代表値）
+
+| テスト項目 | データ規模 / 条件 | 実行時間 | 備考 |
+| :--- | :--- | :--- | :--- |
+| **DB接続（`ExPDO::fromConfig`）** | MySQL TCP接続 | `1.53 〜 2.72 ms` | 初期化オーバーヘッド極小 |
+| **一括バルクインサート（`bulkInsert`）** | `10,000件`（1,000件 × 10バッチ） | `934 〜 958 ms` | ピーク増加メモリ **`4 MB` 一定** |
+| **スタック式バッファ投入** | `5,000件`（500件 × 10フラッシュ） | `344 〜 358 ms` | 残スタック `0件`・安定稼働 |
+| **3テーブル結合（`INNER` + `LEFT JOIN`）** | `46,000件` テーブル結合・上位10件 | `39.7 〜 48.3 ms` | `NULL` レコード保持も検証済み |
+| **大規模集計（`JOIN` + `GROUP BY` + `HAVING`）** | `46,000件` 全件集計・ソート | `49.9 ms` | 静的プレースホルダ有効下での実測 |
+| **全件分割バッチ走査（`chunk(2000)`）** | `46,000件` 全件スキャン | `104.9 ms` | メモリリークなし |
+| **多段ネスト括弧検索（`whereGroup`）** | 入れ子条件評価 | `0.48 〜 0.57 ms` | 1ミリ秒未満で完了 |
+| **`UNION ALL` 実データ結合** | プレースホルダ自動分離実行 | `0.41 〜 2.12 ms` | プレースホルダ衝突ゼロ |
+
+---
+
+## 注意事項
 
 ### 1. 1インスタンス＝1クエリずつ順番に実行する仕様
-`ExPDO` はインスタンス内部で組み立て中のクエリ状態（`$currentQuery`）を保持しています。
-`get()` / `first()` / `execute()` 等を呼び出した瞬間に状態は自動リセットされますが、**`select()` でクエリを組み立てている途中に、同じ `$db` インスタンスで別の `select()` や `insert()` を割り込ませないでください**（後から呼んだクエリで上書きされます）。
+
+`ExPDO` はインスタンス内部で組み立て中のクエリ状態（`\(currentQuery`）を保持しています。`get()` / `first()` / `execute()` 等を呼び出した瞬間に状態は自動リセットされますが、**`select()` でクエリを組み立てている途中に、同じ `\)db` インスタンスで別の `select()` や `insert()` を割り込ませないでください**（後から呼んだクエリで上書きされます）。
 
 ### 2. `selectRaw()` 等の `raw*` 系メソッドの取り扱い
+
 `selectRaw()`、`rawFetchAll()`、`rawFetchOne()`、`rawExecute()` は識別子クォートや構文変換を行いません。**外部からのユーザー入力値をこれらのメソッドのSQL文字列へ直接連結することは厳禁**です（値は必ずバインド配列経由で渡してください）。
-
-### 3. `union()` / `unionAll()` と Aura.SqlQuery のバージョン互換性について
-`addUnion()` メソッド内の `$mainSelect->fromRaw('(' . $subSelect->getStatement() . ')')` は、お使いの **Aura.SqlQuery のバージョンによっては `UNION` 句の後ろに余分な `FROM` キーワードを出力し、SQL構文エラーになるケース**があります。
-
-実環境で `union()` / `unionAll()` を使用する際は、事前に `toSql()` で生成されるSQLを確認してください。もし構文エラーが発生する場合は、以下のように `where()` 句を利用した生UNION連結方式へ差し替えることで、全DB・全Auraバージョンで確実に動作します。
-
-```php
-    private function addUnion(bool \(all, callable\)callback): self {
-        \(mainSelect =\)this->ensureSelectQuery();
-
-        \(savedQuery =\)this->currentQuery;
-        \(savedGroupContext =\)this->saveWhereGroupContext();
-
-        \$this->currentQuery = null;
-        \$this->clearWhereGroupContext();
-
-        try {
-            \(callback(\)this);
-            \(subSelect =\)this->ensureSelectQuery();
-            \(subSql =\)subSelect->getStatement();
-            \(subBinds =\)subSelect->getBindValues();
-        } finally {
-            \(this->currentQuery =\)savedQuery;
-            \(this->restoreWhereGroupContext(\)savedGroupContext);
-        }
-
-        // Aura.SqlQueryの仕様差異を回避し、生のUNION句として安全に連結
-        \(keyword =\)all ? 'UNION ALL' : 'UNION';
-        \$mainSelect->where("1=1) {\(keyword} ({\)subSql} AND (1=1");
-        foreach (\(subBinds as\)k => \(v) {\)mainSelect->bindValue((string)\(k,\)v);
-        }
-
-        return \$this;
-    }
-```
 
 ---
 
