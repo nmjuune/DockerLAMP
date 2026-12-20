@@ -1,0 +1,197 @@
+# ==============================================================================
+# Docker LAMP 超軽量・高パフォーマンス Alpine 分離構成（MAMP 完全代替・決定版）
+# ------------------------------------------------------------------------------
+# 【アーキテクチャ設計思想】
+# 1. Webサーバー集約（単一窓口化）:
+#    ・従来のように PHP と phpMyAdmin で別々の Apache を起動する無駄を排除。
+#    ・C言語製の軽量 Apache（httpd:alpine）1台に窓口を集約し、メモリと容量を大幅削減。
+#    ・VirtualHost 設定は純正の extra/httpd-vhosts.conf へ分離。
+# 2. ボリュームゼロの高速静的配信（COPY --from 方式）:
+#    ・名前付きボリュームを作らず、apache ビルド時に phpmyadmin:fpm-alpine から
+#      静的ファイル（JS/CSS/画像）だけを直接コピー（レイヤー共有により追加容量ほぼ0）。
+#    ・静的ファイルは Apache が圧縮＆キャッシュ付きで直接配信し、
+#      「.php の実行処理だけ」を後ろの php_fpm / phpmyadmin へ FastCGI(9000) 転送。
+# 3. オンサーバー準拠の /etc/ 風設定集約（config/ 配下）:
+#    ・公式イメージから抜き出した純正設定ファイルを config/ に集約し :ro マウント。
+# 4. 全コンテナ日本時間（JST / Asia/Tokyo）完全統一:
+#    ・全コンテナへ ./config/timezone と ./config/localtime を直接マウントし、
+#      OS・Apache・PHP・MySQL・phpMyAdmin・Mailpit すべての時刻ズレ（9時間差）を防止。
+#
+# 【ブラウザからのアクセスURL一覧】
+# ・メインサイト（htdocs） : http://localhost:8080
+# ・phpMyAdmin（DB管理）   : http://localhost:8081（ユーザー: root / パス: root）
+# ・Mailpit（メール確認）  : http://localhost:8025
+#
+# 【PHPからのDB接続情報（environment で自動注入済み・Docker内部DNSで名前解決）】
+# ・DBホスト名 : getenv('DB_HOST')     -> "mysql_server"（※MAMPの 'localhost' から変更）
+# ・ポート番号 : getenv('DB_PORT')     -> "3306"
+# ・ユーザー名 : getenv('DB_USER')     -> "root"
+# ・パスワード : getenv('DB_PASSWORD') -> "root"
+#
+# 【PHPからのSMTPメール送信情報（environment で自動注入済み）】
+# ・SMTPホスト : getenv('SMTP_HOST')   -> "mailpit"
+# ・SMTPポート : getenv('SMTP_PORT')   -> "1025"（認証なし・暗号化なし）
+# ・送信元既定 : getenv('SMTP_FROM')   -> "dev@localhost"
+# ・※PHP標準の mail() / mb_send_mail() も php.ini 経由の msmtp で自動転送されます
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. Webサーバー窓口（最新 Apache / 最軽量 Alpine ベース：約50MB）
+  #    ・メインサイト(8080)と phpMyAdmin(8081)のフロント窓口を1台に集約。
+  #    ・HTML/CSS/JS/画像などの静的ファイルは Apache が直接高速配信し、
+  #      .php へのリクエストのみ後ろの FPM コンテナ（ポート9000）へ転送する。
+  # ----------------------------------------------------------------------------
+  apache:
+    working_dir: /var/www
+    build:
+      context: .                                                  # ビルドコンテキスト（カレントディレクトリ）
+      dockerfile_inline: |                                        # 外部Dockerfileを増やさずインラインで定義
+        FROM httpd:alpine
+        COPY --from=phpmyadmin:fpm-alpine /var/www/html /var/www/phpmyadmin
+    ports:
+      - "8080:80"                                                 # ホスト(Mac)の 8080番 -> コンテナ標準の 80番(メインサイト)へ接続
+      - "8081:8081"                                               # ホスト(Mac)の 8081番 -> コンテナの 8081番(phpMyAdmin)へ接続
+    volumes:
+#      - ./htdocs:/var/www/html                                    # ローカルの htdocs を公開ディレクトリへ同期マウント
+      - ./var.www:/var/www
+      # 公式イメージから引き抜いて編集した純正設定ファイルを読み取り専用(:ro)で上書きマウント
+      - ./config/apache2/httpd.conf:/usr/local/apache2/conf/httpd.conf:ro
+      - ./config/apache2/extra/httpd-vhosts.conf:/usr/local/apache2/conf/extra/httpd-vhosts.conf:ro
+      - ./config/timezone:/etc/timezone:ro                        # タイムゾーン名（Asia/Tokyo）をマウント
+      - ./config/localtime:/etc/localtime:ro                      # 東京のローカルタイム定義バイナリをマウント
+    environment:
+      TZ: Asia/Tokyo                                              # Apache のアクセスログ・エラーログ時刻を日本時間(JST)に固定
+    depends_on:
+      - php_fpm                                                   # php_fpm 起動後に Apache を起動（FastCGI転送先の確保）
+      - phpmyadmin                                                # phpmyadmin 起動後に Apache を起動（FastCGI転送先の確保）
+
+  # ----------------------------------------------------------------------------
+  # 2. PHP 実行エンジン（最新 PHP-FPM / 最軽量 Alpine ベース：約80MB）
+  #    ・Apache を含まない純粋な PHP 実行専用コンテナ（内部ポート 9000 で FastCGI 待機）。
+  #    ・php.ini（OPcache最大化）と www.conf（同時処理プロセス数20へ拡張）で高速化済み。
+  # ----------------------------------------------------------------------------
+  php_fpm:
+    working_dir: /var/www
+    build:
+      context: . # ビルドコンテキスト（カレントディレクトリ）
+      # ビルド処理本体（役割ごとに RUN を独立させ、可読性とキャッシュ効率を最大化）
+      dockerfile_inline: |
+        FROM php:fpm-alpine
+        COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
+        COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+        RUN apk add --no-cache tzdata msmtp ca-certificates
+        # インストールするPHP拡張モジュール一覧（追加・削除したい時はここだけ編集すればOK）
+        RUN install-php-extensions \
+          pdo_mysql \
+          mysqli \
+          gd \
+          mbstring \
+          zip \
+          intl \
+          exif \
+          bcmath \
+          opcache
+    post_start:
+      - working_dir: /var/www
+        environment:
+          # インストールするComposerパッケージ一覧
+          COMPOSER_PACKAGE: >-
+            aura/sqlquery
+        command:
+          - sh
+          - -c
+          - |
+            CURRENT_HASH=$$(printf "%s" "$${COMPOSER_PACKAGE}" | tr -s '[:space:]' ' ' | sha256sum | awk '{print $$1}')
+            SAVED_HASH=$$(cat vendor/.composer_package_hash 2>/dev/null || true)
+
+            if [ ! -f vendor/autoload.php ] || [ "$${CURRENT_HASH}" != "$${SAVED_HASH}" ]; then
+              rm -rf vendor composer.json composer.lock && \
+              php -d auto_prepend_file= /usr/bin/composer init --no-interaction --name="docker/lamp" --stability="stable" && \
+              if [ -n "$${COMPOSER_PACKAGE}" ]; then
+                php -d auto_prepend_file= /usr/bin/composer require --no-interaction --no-update $${COMPOSER_PACKAGE}
+              fi && \
+              php -d auto_prepend_file= /usr/bin/composer install --no-interaction --no-dev --optimize-autoloader && \
+              mkdir -p vendor && \
+              printf "%s" "$${CURRENT_HASH}" > vendor/.composer_package_hash
+            fi
+    # 起動時に www-data 所有・権限600 で /etc/msmtprc を生成してから php-fpm を起動
+    command: ["sh", "-c", "install -o www-data -g www-data -m 600 /tmp/msmtp_conf/msmtprc /etc/msmtprc && exec php-fpm"]
+    volumes:
+#      - ./htdocs:/var/www/html                                    # Apache と同じパス(/var/www/html)に htdocs をマウント（パス解決一致のため必須）
+#      - ./vendor:/var/www/vendor                                  # 公開領域の外に Composer パッケージ(vendor)をマウント
+#      - ./composer.json:/var/www/composer.json
+#      - ./composer.lock:/var/www/composer.lock
+      - ./var.www:/var/www
+      - ./config/php/php.ini:/usr/local/etc/php/php.ini:ro        # 純正設定＋OPcache・realpath_cache チューニング済みの PHP 設定を反映
+      - ./config/php/www.conf:/usr/local/etc/php-fpm.d/zz-custom.conf:ro # PHP-FPM 同時処理プロセス数(pm.max_children=20)のチューニング設定を反映
+      #- ./config/msmtp/msmtprc:/etc/msmtprc:ro                    # mail() 関数から Mailpit(1025) へ転送する設定をマウント
+      - ./config/msmtp:/tmp/msmtp_conf:ro                         # フォルダごとマウント（エディタ保存時のinode切れを防止）
+      - ./config/timezone:/etc/timezone:ro                        # タイムゾーン名（Asia/Tokyo）をマウント
+      - ./config/localtime:/etc/localtime:ro                      # 東京のローカルタイム定義バイナリをマウント
+    environment:
+      TZ: Asia/Tokyo                                              # PHP の date() や DateTime 等の既定時刻を日本時間(JST)に固定
+      # PHP アプリ側から getenv() / $_ENV で安全に読み込める接続情報を注入（ハードコード防止）
+      DB_HOST: mysql_server                                       # Docker内部DNSにより mysql_server コンテナのIPへ自動解決
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: root
+      SMTP_HOST: mailpit                                          # Docker内部DNSにより mailpit コンテナのIPへ自動解決
+      SMTP_PORT: "1025"
+      SMTP_FROM: dev@localhost
+    depends_on:
+      - mysql_server                                              # DB 起動後に PHP-FPM を起動
+      - mailpit                                                   # Mailpit 起動後に PHP-FPM を起動
+
+  # ----------------------------------------------------------------------------
+  # 3. データベースサーバー（最新 MySQL / 公式最小イメージ）
+  #    ・MAMP から移行済みの ./MYSQL_DB_DATA をローカルバインドマウントし、
+  #      docker compose down -v を実行してもDBデータが絶対に消えないように永続保持。
+  # ----------------------------------------------------------------------------
+  mysql_server:
+    image: mysql:latest                                           # 最新版 MySQL（公式にalpine/slimがないためこれが最軽量）
+    ports:
+      - "3306:3306"                                               # ホスト(Mac)側のDBクライアント(TablePlus等)からも localhost:3306 で接続可能
+    environment:
+      MYSQL_ROOT_PASSWORD: root                                   # root ユーザーのパスワード
+      TZ: Asia/Tokyo                                              # DBコンテナOSのタイムゾーンを日本時間(JST)に固定
+    volumes:
+      - ./MYSQL_DB_DATA:/var/lib/mysql                               # DB実データをプロジェクト直下に永続化（削除防止）
+      - ./config/mysql/my.cnf:/etc/my.cnf:ro                      # 純正 my.cnf から引き抜いて文字コード(utf8mb4)・JST(+09:00)設定したファイルを反映
+      - ./config/timezone:/etc/timezone:ro                        # タイムゾーン名（Asia/Tokyo）をマウント
+      - ./config/localtime:/etc/localtime:ro                      # 東京のローカルタイム定義バイナリをマウント
+
+  # ----------------------------------------------------------------------------
+  # 4. データベース管理画面エンジン（最新 phpMyAdmin / 最軽量 Alpine ベース：約90MB）
+  #    ・Apache を含まない FPM 版（内部ポート 9000 で FastCGI 待機）。
+  #    ・静的ファイル(JS/CSS)は apache コンテナ側で配信し、PHP処理だけを担当する。
+  # ----------------------------------------------------------------------------
+  phpmyadmin:
+    image: phpmyadmin:fpm-alpine                                  # 最新版 phpMyAdmin の最軽量 Alpine イメージ
+    environment:
+      TZ: Asia/Tokyo                                              # phpMyAdmin 上の時刻表示を日本時間(JST)に固定
+      PMA_HOST: mysql_server                                      # 接続先の MySQL サービス名（'mysql_server'）を指定
+      UPLOAD_LIMIT: 64M                                           # SQLファイルのインポート上限サイズを 64MB に拡張
+    volumes:
+      # 純正 config.sample.inc.php から引き抜いたカスタム設定をマウント（host='localhost'はコメントアウト済み）
+      - ./config/phpmyadmin/config.user.inc.php:/etc/phpmyadmin/config.user.inc.php:ro
+      - ./config/timezone:/etc/timezone:ro                        # タイムゾーン名（Asia/Tokyo）をマウント
+      - ./config/localtime:/etc/localtime:ro                      # 東京のローカルタイム定義バイナリをマウント
+    depends_on:
+      - mysql_server                                              # MySQL 起動後に phpMyAdmin を起動
+
+  # ----------------------------------------------------------------------------
+  # 5. メール送信テスト用サーバー（最新 Mailpit / Go単一バイナリ超軽量：約20MB）
+  #    ・PHPから送信されたメールを外部ネットワークへ出さずすべてキャッチし、
+  #      ブラウザ（http://localhost:8025）でHTML表示・ソース・ヘッダを確認できる。
+  # ----------------------------------------------------------------------------
+  mailpit:
+    image: axllent/mailpit:latest                                 # 最新版 Mailpit（もとから約20MBの超軽量イメージ）
+    ports:
+      - "8025:8025"                                               # ホスト(Mac)の 8025番 -> Mailpit Web管理画面へ接続（SMTP 1025番は内部通信のみ）
+    environment:
+      TZ: Asia/Tokyo                                              # Mailpit の受信日時表示を日本時間(JST)に固定
+    volumes:
+      - ./config/timezone:/etc/timezone:ro                        # タイムゾーン名（Asia/Tokyo）をマウント
+      - ./config/localtime:/etc/localtime:ro                      # 東京のローカルタイム定義バイナリをマウント
+
