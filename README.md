@@ -7,10 +7,10 @@ macOS 上で MAMP に代わる軽量・高速な PHP / Apache / MySQL 開発環�
 
 ## 1. 基本操作コマンド
 
-ターミナルで `~/Workspace/DockerCompose/DockerLAMP` に移動して操作します。
+ターミナルで `/<your directory>/DockerLAMP` に移動して操作します。
 
 ```bash
-cd ~/Workspace/DockerCompose/DockerLAMP
+cd /<your directory>/DockerLAMP
 ```
 
 | やりたいこと | コマンド | 備考 |
@@ -40,10 +40,11 @@ cd ~/Workspace/DockerCompose/DockerLAMP
 設定ファイルはすべて `config/` 配下に集約され、読み取り専用（`:ro`）で各コンテナにマウントされています。
 
 ```text
-~/Workspace/DockerCompose/DockerLAMP/
+DockerLAMP/
 ├── README.md                 # 本取扱説明書
 ├── compose.yaml              # Docker Compose 構成定義ファイル
-├── htdocs/                   # Web 公開ディレクトリ（MAMP の htdocs 相当）
+├── var.www/
+    ├── htdocs/               # Web 公開ディレクトリ（MAMP の htdocs 相当）
 ├── MYSQL_DB_DATA/            # MySQL 実データ保存領域（down -v でも消えない永続化領域）
 └── config/                   # Linux サーバーの /etc/ に相当する設定集約ディレクトリ
     ├── timezone              # タイムゾーン名（Asia/Tokyo）
@@ -115,14 +116,50 @@ $result = mb_send_mail(
 
 ---
 
-## 5. PHP 拡張モジュールの追加・カスタマイズ方法
+## 5. PHP 拡張モジュール・Composer パッケージの追加方法
 
-新しい PHP 拡張（例：`redis` や `imagick` など）が必要になった場合は、`compose.yaml` の `php_fpm` 内にある `PHP_EXTENSIONS` に追記して再ビルドします。
+### ① PHP 拡張モジュールの追加（`redis` や `imagick` など）
+`compose.yaml` の `php_fpm` 内にある `dockerfile_inline` の `RUN install-php-extensions` に拡張名を行追加して再ビルドします。
 
-1. `compose.yaml` の `args.PHP_EXTENSIONS` に拡張名を追加する。
+1. `compose.yaml` の `RUN install-php-extensions` ブロックに拡張名を1行追加する（前の行末に `\` を忘れずに）：
+
+   ```yaml
+   RUN install-php-extensions \
+     pdo_mysql \
+     mysqli \
+     gd \
+     mbstring \
+     zip \
+     intl \
+     exif \
+     bcmath \
+     opcache \
+     redis
+   ```
+
 2. 以下のコマンドで `php_fpm` コンテナを再ビルドする：
+
    ```bash
    docker compose up -d --build php_fpm
+   ```
+
+### ② Composer パッケージの追加（自動インストール）
+
+`compose.yaml` の `post_start` 内にある `COMPOSER_PACKAGE` にパッケージ名を行追加するだけで、コンテナ起動時に自動でインストールされます（行末の `\` は不要です）。
+
+1. `compose.yaml` の `COMPOSER_PACKAGE` ブロックにパッケージ名を1行追加する：
+
+   ```yaml
+   COMPOSER_PACKAGE: >-
+     aura/sql
+     aura/sqlquery
+     monolog/monolog
+   ```
+
+2. 以下のコマンドでコンテナを起動（反映）する：
+
+   ```bash
+   docker compose up -d
    ```
 
 ---
