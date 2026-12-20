@@ -28,7 +28,6 @@
 !.env.example
 
 # Gmailパスワード等が含まれる可能性があるメール設定
-/config/msmtp/msmtprc
 /config/msmtp/msmtprc_gmail
 
 # ==========================================
