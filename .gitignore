@@ -17,8 +17,8 @@
 
 # ※ composer.json と composer.lock は変更差分（git diff）を追えるよう残しています。
 #    これらも除外したい場合はコメントを外してください。
- /var.www/composer.json
- /var.www/composer.lock
+/var.www/composer.json
+/var.www/composer.lock
 
 # ==========================================
 # 4. 認証情報・メール設定・環境変数
