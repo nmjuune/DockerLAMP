@@ -67,7 +67,10 @@ cd ~/Workspace/DockerCompose/DockerLAMP
 
 ## 4. PHP からの DB 接続・メール送信の書き方
 
-`compose.yaml` から接続情報が環境変数として自動注入されるため、コード内にパスワード等を直書きせずに開発・本番を切り替えられます。
+> **💡 同梱のマルチDB対応ラッパー「ExPDO」について**
+> 標準の PDO に加え、SQLインジェクション対策・メソッドチェーン・UPSERT等を実装した独自拡張クラス **`ExPDO`** を同梱しています。
+> 👉 **[ExPDO のドキュメント・使い方はこちら](./var.www/htdocs/ExPDO/)**
+
 
 ### ① MySQL 接続（PDO 標準例）
 Docker 内部 DNS により、ホスト名 `mysql_server` で DB コンテナへ自動接続されます。
@@ -159,3 +162,13 @@ $result = mb_send_mail(
   * MAMP や他のローカルサーバーが起動していないか確認し、終了してから再度 `docker compose up -d` を実行してください。
 * **古いビルドキャッシュや不要イメージで容量を食っている**
   * `docker image prune -f` を実行すると、稼働中の環境や `MYSQL_DB_DATA` に一切影響を与えずに不要な古いイメージだけを掃除できます。
+
+
+---
+
+## 8. 同梱ユーティリティ（ExPDO）
+
+`var.www/htdocs/ExPDO/` に、PHP標準の `\PDO` を継承したマルチDB対応・SQLインジェクション対策済みのメソッドチェーンDBハンドラー **ExPDO** を同梱しています。
+
+* **主な機能**: `ExPDO::fromConfig()` による簡単接続、クエリビルダー、バルクインサート、マルチDB対応UPSERT、トランザクション管理など
+* **ドキュメント・リファレンス**: [var.www/htdocs/ExPDO/README.md](./var.www/htdocs/ExPDO/)
