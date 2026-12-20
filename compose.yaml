@@ -97,6 +97,7 @@ services:
         environment:
           # インストールするComposerパッケージ一覧
           COMPOSER_PACKAGE: >-
+            aura/sql
             aura/sqlquery
         command:
           - sh
