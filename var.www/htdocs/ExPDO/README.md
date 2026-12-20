@@ -1,6 +1,6 @@
 # ExPDO
 
-**ExPDO** は、PHP標準の `\PDO` を継承し、[Aura.Sql](https://github.com)（`DecoratedPdo`）と [Aura.SqlQuery](https://github.com) を内包した、**マルチDB対応・SQLインジェクション対策済みのメソッドチェーンDBハンドラー**です。
+**ExPDO** は、PHP標準の `\PDO` を継承し、[Aura.Sql](https://auraphp.com/framework/1.x/ja/sql/)（`DecoratedPdo`）と [Aura.SqlQuery](https://auraphp.com/packages/2.x/SqlQuery.html) を内包した、**マルチDB対応・SQLインジェクション対策済みのメソッドチェーンDBハンドラー**です。
 
 既存の `PDO` と100%同じ使用感を保ちながら、直感的で安全なクエリビルディングを提供します。
 
