@@ -44,11 +44,7 @@ services:
   # ----------------------------------------------------------------------------
   apache:
     working_dir: /var/www
-    build:
-      context: .                                                  # ビルドコンテキスト（カレントディレクトリ）
-      dockerfile_inline: |                                        # 外部Dockerfileを増やさずインラインで定義
-        FROM httpd:alpine
-        COPY --from=phpmyadmin:fpm-alpine /var/www/html /var/www/phpmyadmin
+    image: httpd:alpine
     ports:
       - "8080:80"                                                 # ホスト(Mac)の 8080番 -> コンテナ標準の 80番(メインサイト)へ接続
       - "8081:8081"                                               # ホスト(Mac)の 8081番 -> コンテナの 8081番(phpMyAdmin)へ接続
@@ -168,12 +164,14 @@ services:
   #    ・静的ファイル(JS/CSS)は apache コンテナ側で配信し、PHP処理だけを担当する。
   # ----------------------------------------------------------------------------
   phpmyadmin:
+    working_dir: /var/www/phpmyadmin
     image: phpmyadmin:fpm-alpine                                  # 最新版 phpMyAdmin の最軽量 Alpine イメージ
     environment:
       TZ: Asia/Tokyo                                              # phpMyAdmin 上の時刻表示を日本時間(JST)に固定
       PMA_HOST: mysql_server                                      # 接続先の MySQL サービス名（'mysql_server'）を指定
       UPLOAD_LIMIT: 64M                                           # SQLファイルのインポート上限サイズを 64MB に拡張
     volumes:
+      - ./var.www:/var/www
       # 純正 config.sample.inc.php から引き抜いたカスタム設定をマウント（host='localhost'はコメントアウト済み）
       - ./config/phpmyadmin/config.user.inc.php:/etc/phpmyadmin/config.user.inc.php:ro
       - ./config/timezone:/etc/timezone:ro                        # タイムゾーン名（Asia/Tokyo）をマウント

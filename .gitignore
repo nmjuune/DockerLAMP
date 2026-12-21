@@ -4,9 +4,13 @@
 /var.www/htdocs/*
 !/var.www/htdocs/.gitkeep
 
+/var.www/phpmyadmin/
+
 # 公開用フォルダとその中身だけはGit管理に含める
 !var.www/htdocs/ExPDO/
 !var.www/htdocs/ExPDO/**
+!var.www/htdocs/MONSRCH/
+!var.www/htdocs/MONSRCH/**
 
 # ==========================================
 # 2. MySQL データ永続化ディレクトリ（空ディレクトリのみ維持）
