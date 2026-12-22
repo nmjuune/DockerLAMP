@@ -1,5 +1,13 @@
 # MONSRCH (Middle-Out Nucleus SeaRCH)
 
+![Version](https://shields.io)
+![PHP](https://shields.io)
+![License](https://shields.io)
+
+> [!TIP]
+> **Middle-Out Nucleus SeaRCH** — 空間分割と両端挟み撃ちによる高速検索・空間清掃エンジン
+
+
 > **💡 着想の原点：HBOドラマ『シリコンバレー』シーズン1 最終話（第8話）**
 >
 > 本ライブラリの名称およびコア思想である **「Middle-Out（ミドルアウト：真ん中から外側へ）」** は、シリコンバレーのスタートアップ業界を描いたHBOのコメディドラマ **『シリコンバレー（Silicon Valley）』シーズン1 第8話（最終話）「Optimal Tip-to-Tip Efficiency（邦題：理想の効率性／最適効率の追求）」** から着想を得ています。
@@ -283,6 +291,69 @@ $$B = \min\!\left(5000,\ \max\!\left(200,\ \left\lceil \frac{|A|}{200} \right\rc
 │     cleaned_rows (清掃済孤児数)  │  │     cleaned_rows (清掃済孤児数)  │
 │     detected_at(検出日時)        │  │     cleaned_at (清掃完了日時)    │
 └──────────────────────────────────┘  └──────────────────────────────────┘
+```
+
+### アーキテクチャ・フロー図（Mermaid）
+
+```mermaid
+flowchart TD
+    A[クエリ入力: exe_monsrch / mod_monsrch] --> B{主キー単一検索?}
+    B -- Yes --> C[ブルームフィルタ照合]
+    C -- 0: 不在確定 --> D[即時返却 / DBクエリ 0回]
+    C -- 1: 存在可能性 --> E[既知空白マップ事前除外]
+    B -- No --> E
+    E --> F[核分裂: 1/2^n 空間分割]
+    F --> G[核融合: 外側優先挟み撃ち ASC / DESC]
+    G --> H{残り幅 <= 臨界スパン?}
+    H -- Yes --> I[DIRECT 融合スキャン]
+    H -- No --> F
+    G --> J{目標件数到達?}
+    I --> J
+    J -- Yes --> K[KILL QUERY / pg_cancel_query 強制停止]
+    K --> L[結果返却]
+```
+
+### 正規化3テーブル ER 図（Mermaid）
+
+```mermaid
+erDiagram
+    monsrch_table_stats ||--o{ monsrch_void_cln_stats : "table_id (未掃除空間)"
+    monsrch_table_stats ||--o{ monsrch_deleted_spaces : "table_id (掃除済み空間)"
+
+    monsrch_table_stats {
+        int id PK
+        string table_name UK
+        string pk_column
+        bigint row_count
+        bigint min_id
+        bigint max_id
+        double cln_void_ratio
+        double uncleaned_void_ratio
+        tinyint cln_needs_clean
+        tinyint is_alive
+        blob bloom_blob
+        datetime updated_at
+    }
+
+    monsrch_void_cln_stats {
+        int id PK
+        int table_id FK
+        bigint start_id
+        bigint end_id
+        bigint gap_size
+        bigint cleaned_rows
+        datetime detected_at
+    }
+
+    monsrch_deleted_spaces {
+        int id PK
+        int table_id FK
+        bigint start_id
+        bigint end_id
+        bigint gap_size
+        bigint cleaned_rows
+        datetime cleaned_at
+    }
 ```
 
 ---
