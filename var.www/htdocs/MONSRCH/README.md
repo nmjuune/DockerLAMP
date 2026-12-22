@@ -591,9 +591,12 @@ public function cln_monsrch_void(
 ```
 
 * **引数:**
-  * `$minGapSize` (`int`, 任意): 検出対象とする最小の連続欠番サイズ。`0` 以下（デフォルト）の場合は実データ総数の `1\%`（最小100件）を自動採用します。 * `\)maxVoids` (`int`, 任意): 1回の実行で検出・処理する空白区間の最大数（デフォルト: `20`）。
-  * `$orphanTable` (`?string`, 任意): 孤児データを削除する対象の子テーブル名（`null` の場合は検出のみ）。 * `\)orphanFkColumn` (`?string`, 任意): 子テーブル側の参照カラム名（例: `'user_id'`）。
-  * `$cleanChunkSize` (`int`, 任意): 子テーブル削除時の1チャンクあたりの ID 幅（デフォルト: `50000`）。 * `\)reclaimStorage` (`bool`, 任意): `true` の場合、清掃後に `VACUUM ANALYZE` / `OPTIMIZE TABLE` 等でディスク断片化回収を実行します（デフォルト: `false`）。
+  * `$minGapSize` (`int`, 任意): 最小欠番サイズ（0以下は総数の1%を自動採用）。
+  * `$maxVoids` (`int`, 任意): 最大検出区間数（デフォルト: 20）。
+  * `$orphanTable` (`?string`, 任意): 孤児削除対象の子テーブル名。
+  * `$orphanFkColumn` (`?string`, 任意): 子テーブルの外部キーカラム名。
+  * `$cleanChunkSize` (`int`, 任意): 削除チャンクのID幅（デフォルト: 50000）。
+  * `$reclaimStorage` (`bool`, 任意): true時は物理断片化回収を実行。
 * **戻り値:** 検出・処理された空白区間の配列 `[['table_id' => int, 'start_id' => int, 'end_id' => int, 'gap_size' => int, 'cleaned_rows' => int], ...]`。
 
 ---
