@@ -201,33 +201,34 @@ $$\mathbb{P}(\text{FN}) = 0, \qquad \mathbb{P}(\text{FP}) \approx \left(1 - e^{-
 
 ### ④ 補集合による 4 種空間分解モデル（集合論）
 
-領域 $\Omega = [\text{min\_id},\ \text{max\_id}]$ とスパン $S = \text{max\_id} - \text{min\_id} + 1$ を4つに分解します。
+領域 $\Omega = [\mathrm{minId},\ \mathrm{maxId}]$ とスパン $S = \mathrm{maxId} - \mathrm{minId} + 1$ を4つに分解します。
 
-$$\Omega = A \sqcup U_{\text{crater}} \sqcup U_{\text{scatter}} \sqcup C, \qquad S = |A| + |U_{\text{crater}}| + |U_{\text{scatter}}| + |C|$$
+$$\Omega = A \sqcup U_{\mathrm{crater}} \sqcup U_{\mathrm{scatter}} \sqcup C, \qquad S = |A| + |U_{\mathrm{crater}}| + |U_{\mathrm{scatter}}| + |C|$$
 
-1. $A$ : 生存行（ $|A| = \text{row\_count}$ ）
-2. $U_{\text{crater}}$ : 未掃除クレーター
-3. $U_{\text{scatter}}$ : 細かい欠番
+1. $A$ : 生存行（ $|A| = \mathrm{rowCount}$ ）
+2. $U_{\mathrm{crater}}$ : 未掃除クレーター
+3. $U_{\mathrm{scatter}}$ : 細かい欠番
 4. $C$ : 掃除済み空間
 
-
 * **生存実データ島（Active Islands）の導出（補集合演算）：**
-  $$I_{\text{active}} = \Omega \setminus \left( U_{\text{crater}} \cup C \right)$$
-  探索・更新エンジンは、開始前にメモリ上で補集合 $I_{\text{active}}$ を算出することで、既知の空白地帯を一切スキャンせずにワープ（跳躍）します。
+
+$$I_{\mathrm{active}} = \Omega \setminus \left( U_{\mathrm{crater}} \cup C \right)$$
+
+探索・更新エンジンは、開始前にメモリ上で補集合 $I_{\mathrm{active}}$ を算出することで、既知の空白地帯を一切スキャンせずにワープ（跳躍）します。
 
 ---
 
 ### ⑤ 全体空洞率（`cln_void_ratio`）と相対空洞率 30% 掃除推奨基準（空間保全理論）
 
-全体スパン $S$ に占めるすべての物理欠番の割合を **全体空洞率**（ $R_{\text{total}}$ ）、すでに掃除済み・保護済みの空間 $C$ を母集団から除外した「アクティブ清掃対象母集団 $S - |C|$」に占める未清掃削除領域の割合を **未清掃VACUUM可能空洞率**（ $R_{\text{uncleaned}}$ ） と定義します。
+全体スパン $S$ に占めるすべての物理欠番の割合を **全体空洞率**（ $R_{\mathrm{total}}$ ）、すでに掃除済み・保護済みの空間 $C$ を母集団から除外した「アクティブ清掃対象母集団 $S - |C|$」に占める未清掃削除領域の割合を **未清掃VACUUM可能空洞率**（ $R_{\mathrm{uncleaned}}$ ） と定義します。
 
-$$R_{\text{total}} = \frac{S - |A|}{S} = \frac{|U_{\text{crater}}| + |U_{\text{scatter}}| + |C|}{S}$$
+$$R_{\mathrm{total}} = \frac{S - |A|}{S} = \frac{|U_{\mathrm{crater}}| + |U_{\mathrm{scatter}}| + |C|}{S}$$
 
-$$R_{\text{total}} = \frac{S - |A|}{S}, \qquad R_{\text{uncleaned}} = \frac{(S - |A|) - |C|}{S - |C|}$$
+$$R_{\mathrm{uncleaned}} = \frac{(S - |A|) - |C|}{S - |C|} = \frac{|U_{\mathrm{crater}}| + |U_{\mathrm{scatter}}|}{|A| + |U_{\mathrm{crater}}| + |U_{\mathrm{scatter}}|}$$
 
-$$\text{needs\_clean} = \begin{cases} 1 & \text{if } R_{\text{uncleaned}} \ge 0.30 \\ 0 & \text{if } R_{\text{uncleaned}} < 0.30 \end{cases}$$
+$$\mathrm{needsClean} = 1 \quad (R_{\mathrm{uncleaned}} \ge 0.30), \qquad \mathrm{needsClean} = 0 \quad (R_{\mathrm{uncleaned}} < 0.30)$$
 
-* **解説:** 過去に掃除済みの歴史的空白 $|C|$ を分母・分子から除外することで、「テーブル規模が 1,000 行でも 1 億行でも、アクティブ領域の 30% 以上が新たに虫食い削除された瞬間に自動検知し、清掃完了と同時に $R_{\text{uncleaned}} = 0$ へリセットする」スケール不変の保守指標を実現しています。
+* **解説:** 過去に掃除済みの歴史的空白 $|C|$ を分母・分子から除外することで、「テーブル規模が 1,000 行でも 1 億行でも、アクティブ領域の 30% 以上が新たに虫食い削除された瞬間に自動検知し、清掃完了と同時に $R_{\mathrm{uncleaned}} = 0$ へリセットする」スケール不変の保守指標を実現しています。
 
 ---
 
