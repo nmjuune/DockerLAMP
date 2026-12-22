@@ -1,9 +1,5 @@
 # MONSRCH (Middle-Out Nucleus SeaRCH)
 
-![Version](https://shields.io)
-![PHP](https://shields.io)
-![License](https://shields.io)
-
 > [!TIP]
 > **Middle-Out Nucleus SeaRCH** — 空間分割と両端挟み撃ちによる高速検索・空間清掃エンジン
 
