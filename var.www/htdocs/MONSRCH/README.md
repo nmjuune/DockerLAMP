@@ -183,6 +183,10 @@ $$S_{\text{critical}} = \max(100000,\ 64L)$$
 
 $$\text{実行モード} = \begin{cases} \text{Fission（} 1/2 \text{ 再帰分裂 ＋ 外側優先挟み撃ち）} & \text{if } \Delta_{\text{rem}} > S_{\text{critical}} \\ \text{Direct Fusion（単発インデックス範囲スキャン一括刈り取り）} & \text{if } \Delta_{\text{rem}} \le S_{\text{critical}} \end{cases}$$
 
+$$\text{実行モード} = \begin{cases} \text{Fission} & \text{if } \Delta_{\text{rem}} > S_{\text{critical}（} 1/2 \text{ 再帰分裂 ＋ 外側優先挟み撃ち）} & \\ \text{Direct} & \text{if } \Delta_{\text{rem}} \le S_{\text{critical}（単発インデックス範囲スキャン一括刈り取り）} & \end{cases}$$
+
+
+
 * **解説:** 「粗い空間分割による並列ワーカーへの仕事分配（核分裂）」と「局所領域の連続シーケンシャルリード（核融合）」の損益分岐点を $S_{\text{critical}}$ で定義することで、クエリ爆発による遅延スパイクを理論的に封じ込めています。
 
 ---
@@ -193,22 +197,23 @@ $$\text{実行モード} = \begin{cases} \text{Fission（} 1/2 \text{ 再帰分�
 
 $$m = \left\lceil -\frac{n \ln p}{(\ln 2)^2} \right\rceil, \quad k = \max\!\left(1,\ \left\lfloor \frac{m}{n} \ln 2 \right\rceil\right)$$
 
-$$\mathbb{P}(\text{False Negative}) = 0 \quad (\text{不在判定は } 100\% \text{ 確実}), \qquad \mathbb{P}(\text{False Positive}) \approx \left(1 - e^{-kn/m}\right)^k \le p$$
+$$\mathbb{P}(\text{FN}) = 0, \qquad \mathbb{P}(\text{FP}) \approx \left(1 - e^{-kn/m}\right)^k \le p$$
 
-* **解説:** $n = 1,000,000$、$p = 0.01$ の場合、必要メモリは $m \approx 9,585,059\ \text{bits} \approx \mathbf{1.14\ \text{MB}}$、ハッシュ回数は $k = \mathbf{7\ \text{回}}$ となります。DB サーバーへ 1 回もクエリを送信することなく、不在 ID を $\mathcal{O}(k)$ の定数時間で門前払いします。
+* **解説:** $n = 1,000,000$ かつ $p = 0.01$ の場合、メモリは $m \approx 1.14\ \text{MB}$ でハッシュ回数は $k = 7$ になります。DB サーバーへ 1 回もクエリを送信することなく、不在 ID を $\mathcal{O}(k)$ の定数時間で門前払いします。
 
 ---
 
 ### ④ 補集合による 4 種空間分解モデル（集合論）
 
-テーブルの主キー全体領域 $\Omega = [\text{min\_id},\ \text{max\_id}]$（全体スパン $S = \text{max\_id} - \text{min\_id} + 1$）は、以下の **4 つの互いに素な部分集合（パーティション）** へと完全に直和分解されます。
+領域 $\Omega = [\text{min\_id},\ \text{max\_id}]$ とスパン $S = \text{max\_id} - \text{min\_id} + 1$ を4つに分解します。
 
 $$\Omega = A \sqcup U_{\text{crater}} \sqcup U_{\text{scatter}} \sqcup C, \qquad S = |A| + |U_{\text{crater}}| + |U_{\text{scatter}}| + |C|$$
 
-1. **$A$（生存実データ空間 / Active Rows）：** テーブルに現存するレコード集合（$|A| = \text{row\_count}$。論理削除 `state = 0` 等も生存データとして $A$ に含む）。
-2. **$U_{\text{crater}}$（未掃除連続クレーター / `monsrch_void_cln_stats`）：** 物理 `DELETE` で生じた閾値以上の未清掃空白区間集合。
-3. **$U_{\text{scatter}}$（未掃除バラバラ歯抜け / Scattered Voids）：** クレーター未満の細かい物理欠番集合。
-4. **$C$（掃除済み保護空間 / `monsrch_deleted_spaces`）：** `cln_monsrch_void()` により孤児清掃・最適化が完了した安全空白集合。
+1. $A$ : 生存行（ $|A| = \text{row\_count}$ ）
+2. $U_{\text{crater}}$ : 未掃除クレーター
+3. $U_{\text{scatter}}$ : 細かい欠番
+4. $C$ : 掃除済み空間
+
 
 * **生存実データ島（Active Islands）の導出（補集合演算）：**
   $$I_{\text{active}} = \Omega \setminus \left( U_{\text{crater}} \cup C \right)$$
@@ -222,9 +227,9 @@ $$\Omega = A \sqcup U_{\text{crater}} \sqcup U_{\text{scatter}} \sqcup C, \qquad
 
 $$R_{\text{total}} = \frac{S - |A|}{S} = \frac{|U_{\text{crater}}| + |U_{\text{scatter}}| + |C|}{S}$$
 
-$$R_{\text{uncleaned}} = \frac{(S - |A|) - |C|}{S - |C|} = \frac{|U_{\text{crater}}| + |U_{\text{scatter}}|}{|A| + |U_{\text{crater}}| + |U_{\text{scatter}}|}$$
+$$R_{\text{total}} = \frac{S - |A|}{S}, \qquad R_{\text{uncleaned}} = \frac{(S - |A|) - |C|}{S - |C|}$$
 
-$$\text{cln\_needs\_clean} = \begin{cases} 1 \quad (\text{⚠️ 要清掃アラート点灯}) & \text{if } R_{\text{uncleaned}} \ge 0.30 \\ 0 \quad (\text{✅ 正常・清掃完了}) & \text{if } R_{\text{uncleaned}} < 0.30 \end{cases}$$
+$$\text{needs\_clean} = \begin{cases} 1 & \text{if } R_{\text{uncleaned}} \ge 0.30 \\ 0 & \text{if } R_{\text{uncleaned}} < 0.30 \end{cases}$$
 
 * **解説:** 過去に掃除済みの歴史的空白 $|C|$ を分母・分子から除外することで、「テーブル規模が 1,000 行でも 1 億行でも、アクティブ領域の 30% 以上が新たに虫食い削除された瞬間に自動検知し、清掃完了と同時に $R_{\text{uncleaned}} = 0$ へリセットする」スケール不変の保守指標を実現しています。
 
