@@ -81,6 +81,8 @@ services:
         RUN install-php-extensions \
           pdo_mysql \
           mysqli \
+          pdo_pgsql \
+          pgsql \
           gd \
           mbstring \
           zip \
