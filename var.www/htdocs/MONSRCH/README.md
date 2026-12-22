@@ -181,11 +181,7 @@ $$N_{\text{fragments}}(d) = 2^d, \quad \text{MaxDepth} = \left\lceil \log_2 \lef
 
 $$S_{\text{critical}} = \max(100000,\ 64L)$$
 
-$$\text{実行モード} = \begin{cases} \text{Fission（} 1/2 \text{ 再帰分裂 ＋ 外側優先挟み撃ち）} & \text{if } \Delta_{\text{rem}} > S_{\text{critical}} \\ \text{Direct Fusion（単発インデックス範囲スキャン一括刈り取り）} & \text{if } \Delta_{\text{rem}} \le S_{\text{critical}} \end{cases}$$
-
-$$\text{実行モード} = \begin{cases} \text{Fission} & \text{if } \Delta_{\text{rem}} > S_{\text{critical}（} 1/2 \text{ 再帰分裂 ＋ 外側優先挟み撃ち）} & \\ \text{Direct} & \text{if } \Delta_{\text{rem}} \le S_{\text{critical}（単発インデックス範囲スキャン一括刈り取り）} & \end{cases}$$
-
-
+$$\text{Mode} = \begin{cases} \text{Fission} & \text{if } \Delta_{\text{rem}} > S_{\text{critical}} \\ \text{Direct} & \text{if } \Delta_{\text{rem}} \le S_{\text{critical}} \end{cases}$$
 
 * **解説:** 「粗い空間分割による並列ワーカーへの仕事分配（核分裂）」と「局所領域の連続シーケンシャルリード（核融合）」の損益分岐点を $S_{\text{critical}}$ で定義することで、クエリ爆発による遅延スパイクを理論的に封じ込めています。
 
