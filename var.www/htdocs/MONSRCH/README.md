@@ -177,7 +177,7 @@ $$N_{\text{fragments}}(d) = 2^d, \quad \text{MaxDepth} = \left\lceil \log_2 \lef
 
 ### ② 臨界融合（Critical Fusion）の遷移条件（通信コスト最適化）
 
-二分割を末端（$L$ 行）まで無限に繰り返すと、クエリ発行回数とネットワーク往復のオーバーヘッドが $2^{\text{MaxDepth}}$ に膨張します。これを防ぐため、未探索区間の幅 $\Delta_{\text{rem}} = \text{innerHigh} - \text{innerLow} + 1$ が以下の **臨界スパン（$S_{\text{critical}}$）** を下回った瞬間に分裂を停止し、インデックス範囲スキャン1発（`DIRECT` モード）へ相転移します。
+二分割を末端（$L$ 行）まで無限に繰り返すと、クエリ発行回数とネットワーク往復のオーバーヘッドが $2^{\text{MaxDepth}}$ に膨張します。これを防ぐため、未探索区間の幅 $\Delta_{\text{rem}} = \text{innerHigh} - \text{innerLow} + 1$ が以下の **臨界スパン**（ $S_{\text{critical}}$ ） を下回った瞬間に分裂を停止し、インデックス範囲スキャン1発（`DIRECT` モード）へ相転移します。
 
 $$S_{\text{critical}} = \max(100000,\ 64L)$$
 
@@ -219,7 +219,7 @@ $$\Omega = A \sqcup U_{\text{crater}} \sqcup U_{\text{scatter}} \sqcup C, \qquad
 
 ### ⑤ 全体空洞率（`cln_void_ratio`）と相対空洞率 30% 掃除推奨基準（空間保全理論）
 
-全体スパン $S$ に占めるすべての物理欠番の割合を **全体空洞率 $R_{\text{total}}$**、すでに掃除済み・保護済みの空間 $C$ を母集団から除外した「アクティブ清掃対象母集団 $S - |C|$」に占める未清掃削除領域の割合を **未清掃VACUUM可能空洞率 $R_{\text{uncleaned}}$** と定義します。
+全体スパン $S$ に占めるすべての物理欠番の割合を **全体空洞率**（ $R_{\text{total}}$ ）、すでに掃除済み・保護済みの空間 $C$ を母集団から除外した「アクティブ清掃対象母集団 $S - |C|$」に占める未清掃削除領域の割合を **未清掃VACUUM可能空洞率**（ $R_{\text{uncleaned}}$ ） と定義します。
 
 $$R_{\text{total}} = \frac{S - |A|}{S} = \frac{|U_{\text{crater}}| + |U_{\text{scatter}}| + |C|}{S}$$
 
