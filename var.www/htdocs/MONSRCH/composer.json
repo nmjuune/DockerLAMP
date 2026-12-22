@@ -1,0 +1,34 @@
+{
+    "name": "monsrch/monsrch",
+    "description": "Middle-Out Nucleus SeaRCH — Zero-dependency pure PDO database search, mutation, and void-space compaction engine inspired by Silicon Valley's Middle-Out algorithm.",
+    "type": "library",
+    "keywords": [
+        "pdo",
+        "database",
+        "search",
+        "mysql",
+        "postgresql",
+        "sqlite",
+        "bloom-filter",
+        "async",
+        "middle-out"
+    ],
+    "license": "MIT",
+    "require": {
+        "php": ">=7.1.0",
+        "ext-pdo": "*"
+    },
+    "suggest": {
+        "ext-mysqli": "Enables asynchronous parallel socket fission queries on MySQL / MariaDB",
+        "ext-pgsql": "Enables asynchronous parallel socket fission queries on PostgreSQL"
+    },
+    "autoload": {
+        "classmap": [
+            "MONSRCH.php"
+        ]
+    },
+    "scripts": {
+        "test": "php test_vulnerability.php"
+    },
+    "minimum-stability": "stable"
+}
